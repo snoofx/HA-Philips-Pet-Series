@@ -477,13 +477,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await client.initialize()
     except Exception as e:
         _LOGGER.error(f"Error initializing Philips Pets Series client: {e}")
-        if "invalid_client" in str(e):
+        await client.close()
+        # invalid_grant: the refresh token has expired or was revoked.
+        if "invalid_client" in str(e) or "invalid_grant" in str(e):
             raise ConfigEntryAuthFailed(
                 "Invalid client credentials. Please re-authenticate."
             ) from e
-        else:
-            _LOGGER.error("Unexpected error during client initialization.")
-            return False
+        # "return False" would leave the integration off until someone reloads
+        # it. After a power cut Home Assistant often starts before the router.
+        raise ConfigEntryNotReady(f"Unable to sign in to the Philips cloud: {e}") from e
 
     coordinator = PhilipsPetsSeriesDataUpdateCoordinator(
         hass,
